@@ -75,8 +75,16 @@ Item {
 
         onKeyPressed: {
             // callLater, as otherwise 'enter' key press would arrive after waking
-            // and the uiVisible check would pass and a login attempt would be made
-            Qt.callLater(() => PlasmaLogin.GreeterState.activateWindow(loginScreenRoot.Window.window));
+            // and the uiVisible check would pass and a login attempt would be made.
+            // Also clear any wake keystroke so pressing Space/letters to reveal the
+            // form does not type an accidental character into the password field.
+            const wasHidden = !loginScreenRoot.uiVisible;
+            Qt.callLater(() => {
+                PlasmaLogin.GreeterState.activateWindow(loginScreenRoot.Window.window);
+                if (wasHidden) {
+                    PlasmaLogin.GreeterState.clearPasswords();
+                }
+            });
         }
 
         onEscapeKeyPressed: {
@@ -129,9 +137,9 @@ Item {
             active: true
             anchors.horizontalCenter: parent.horizontalCenter
             // Ambient: clock sits in the upper-middle of the wallpaper.
-            // Credentials revealed: it lifts slightly to make room for the
-            // sign-in area at the bottom, as on the lock screen.
-            y: parent.height * (loginScreenRoot.uiVisible ? 0.12 : 0.22)
+            // Credentials revealed: it lifts above the sign-in area so the
+            // date subtitle never collides with the user avatar ring.
+            y: parent.height * (loginScreenRoot.uiVisible ? 0.05 : 0.22)
 
             Behavior on y {
                 NumberAnimation {
