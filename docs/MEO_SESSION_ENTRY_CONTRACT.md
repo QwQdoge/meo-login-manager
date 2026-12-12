@@ -9,3 +9,4 @@ The canonical cross-session entry and lock-screen contract lives in [`meo-kde/do
 - `meo-login-manager` is a presentation-only downstream fork of KDE Plasma Login Manager (`src/frontend/greeter/qml/`).
 - PAM, daemon, helper, and session-launch logic stay upstream; see [`MEO_FORK_POLICY.md`](MEO_FORK_POLICY.md).
 - In-session locking in Meo Desktop is owned by Plasma 6 KScreenLocker (`meo-kde/docs/LOCKSCREEN.md`), not by `meo-login-manager`.
+- Greeter presentation binds to `GreeterState` (`meo-login-manager` does not expose a PasswordSync and must not create a second password model); invalid or missing presentation configuration uses safe fallback defaults without blocking authentication.
