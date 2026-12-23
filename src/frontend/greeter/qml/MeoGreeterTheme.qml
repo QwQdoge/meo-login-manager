@@ -5,15 +5,19 @@
 
 import QtQuick
 import QtQuick.Controls
-import org.kde.kirigami as Kirigami
 
 QtObject {
     id: root
 
-    // The login greeter remains self-contained (no dependency on a logged-in
-    // user's QML runtime), while deriving its Material 3 tonal roles from
-    // Kirigami.Theme so system dynamic colors / color schemes apply naturally.
-    readonly property bool darkMode: Kirigami.Theme.backgroundColor.hslLightness < 0.5
+    // Self-contained Material 3 tonal palette derived dynamically from the
+    // active KDE/Meo system palette so dynamic colors apply cleanly without
+    // requiring a logged-in user's QML runtime or Kirigami attached properties
+    // on a non-Item QtObject.
+    property SystemPalette sysPalette: SystemPalette {
+        colorGroup: SystemPalette.Active
+    }
+
+    readonly property bool darkMode: sysPalette.window.hslLightness < 0.5
                                      || Application.styleHints.colorScheme === Qt.Dark
 
     function blend(baseColor, overlayColor, amount) {
@@ -25,14 +29,14 @@ QtObject {
         );
     }
 
-    readonly property color accentSource: Kirigami.Theme.highlightColor.a > 0
-                                          ? Kirigami.Theme.highlightColor
+    readonly property color accentSource: sysPalette.highlight.a > 0
+                                          ? sysPalette.highlight
                                           : (darkMode ? "#CFBDFE" : "#65558F")
-    readonly property color surfaceSource: Kirigami.Theme.backgroundColor.a > 0
-                                           ? Kirigami.Theme.backgroundColor
+    readonly property color surfaceSource: sysPalette.window.a > 0
+                                           ? sysPalette.window
                                            : (darkMode ? "#141218" : "#FDF7FF")
-    readonly property color textSource: Kirigami.Theme.textColor.a > 0
-                                        ? Kirigami.Theme.textColor
+    readonly property color textSource: sysPalette.windowText.a > 0
+                                        ? sysPalette.windowText
                                         : (darkMode ? "#E6E0E9" : "#1D1B20")
 
     readonly property string brandFont: "Comfortaa"
@@ -65,17 +69,12 @@ QtObject {
     readonly property color scrim: "#000000"
     readonly property color shadow: "#000000"
 
-    readonly property color error: Kirigami.Theme.negativeTextColor.a > 0
-                                   ? Kirigami.Theme.negativeTextColor
-                                   : (darkMode ? "#FFB4AB" : "#BA1A1A")
-    readonly property color errorContainer: blend(surfaceSource, error, darkMode ? 0.30 : 0.18)
+    readonly property color error: darkMode ? "#FFB4AB" : "#BA1A1A"
+    readonly property color errorContainer: darkMode ? "#93000A" : "#FFDAD6"
 
-    readonly property color success: Kirigami.Theme.positiveTextColor.a > 0
-                                     ? Kirigami.Theme.positiveTextColor
-                                     : (darkMode ? "#8ED6A0" : "#256D3A")
-    readonly property color successContainer: blend(surfaceSource, success, darkMode ? 0.28 : 0.18)
-    readonly property color onSuccessContainer: darkMode ? blend(success, "#FFFFFF", 0.45)
-                                                         : blend(success, "#000000", 0.45)
+    readonly property color success: darkMode ? "#8ED6A0" : "#256D3A"
+    readonly property color successContainer: darkMode ? "#164A27" : "#D8F3DC"
+    readonly property color onSuccessContainer: darkMode ? "#C1F1CB" : "#123C20"
 
     readonly property int durationFast: 200
     readonly property int durationDefault: 250

@@ -489,17 +489,11 @@ Item {
                     SessionButton {
                         id: sessionButton
 
-                        onSessionChanged: {
+                        onActivated: {
                             userListComponent.mainPasswordBox.forceActiveFocus();
                         }
 
                         Layout.fillHeight: true
-                        containmentMask: Item {
-                            parent: sessionButton
-                            anchors.fill: parent
-                            anchors.leftMargin: 0
-                            anchors.bottomMargin: -footer.anchors.margins
-                        }
                     }
                 }
             }
