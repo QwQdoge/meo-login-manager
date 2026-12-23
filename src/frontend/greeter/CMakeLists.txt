@@ -32,7 +32,9 @@ ecm_target_qml_sources(plasma-login-greeter
     SOURCES
     qml/Main.qml
     qml/MeoMain.qml
+    qml/MeoGreeterActionButton.qml
     qml/MeoGreeterClock.qml
+    qml/MeoGreeterPasswordField.qml
     qml/MeoGreeterTheme.qml
     qml/MeoGreeterTransition.qml
     qml/Login.qml
