@@ -5,6 +5,10 @@
 This repository is the MeoArch-maintained Plasma Login thin fork. Keep Meo-specific changes narrow so upstream rebases remain reviewable.
 The shared workspace rules in `../AGENTS.md` apply here. The fork baseline is pinned to `v6.8.1`; read `docs/MEO_FORK_POLICY.md` and `docs/MEO_SESSION_ENTRY_CONTRACT.md` before edits.
 
+- **Single canonical branch (`main`)**: `main` carries the upstream Plasma `v6.8.1` backend together with the Meo greeter UI (ported from historical `meo/6.7`). Do not develop on `meo/6.7`.
+- **Dynamic colors**: `MeoGreeterTheme.qml` must derive its Material 3 tonal roles dynamically from `Kirigami.Theme` (falling back to MeoUI defaults only when unavailable) rather than hardcoding a static purple palette. Do not override `plasma-login-wallpaper` with a hardcoded `Image` in `MeoMain.qml`.
+- **Ask when uncertain & document decisions**: when a visual or architectural requirement is ambiguous, ask the owner first and record the confirmed decision in the relevant `AGENTS.md` or `docs/` file.
+
 Keep greeter presentation in `src/frontend/greeter/`. Preserve upstream PAM, authentication, daemon, D-Bus, service, and session-start code unless a separately reviewed upstream security repair requires a change.
 
 Inspect `git status`, the affected upstream/Meo files, and the nearest test before editing. Do not copy unrelated Meo shell/UI code into this fork to bypass an integration boundary. Read only task-relevant upstream/fork contracts.
