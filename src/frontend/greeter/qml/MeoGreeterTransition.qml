@@ -25,91 +25,56 @@ Item {
     }
 
     Rectangle {
-        id: ambientScrim
+        id: scrim
         anchors.fill: parent
         color: meoTheme.scrim
         opacity: 0.06
     }
 
-    Rectangle {
-        id: scrim
-        anchors.fill: parent
-        opacity: 0.0
-        gradient: Gradient {
-            orientation: Gradient.Vertical
-            GradientStop { position: 0.0; color: Qt.alpha(meoTheme.scrim, 0.16) }
-            GradientStop { position: 0.55; color: Qt.alpha(meoTheme.scrim, 0.30) }
-            GradientStop { position: 1.0; color: Qt.alpha(meoTheme.scrim, 0.52) }
-        }
-    }
-
-    Rectangle {
-        id: unlockBadge
+    Kirigami.Icon {
+        id: unlockIcon
         anchors.centerIn: parent
-        width: Math.max(96, Math.min(root.width, root.height) * 0.11)
+        width: Math.max(Kirigami.Units.iconSizes.enormous, Math.min(root.width, root.height) * 0.12)
         height: width
-        radius: width / 2
-        color: meoTheme.successContainer
-        border.width: 1
-        border.color: Qt.alpha(meoTheme.success, 0.45)
+        source: "object-unlocked"
+        color: meoTheme.success
         opacity: 0
-        scale: 0.72
-
-        Kirigami.Icon {
-            id: unlockIcon
-            anchors.centerIn: parent
-            width: parent.width * 0.52
-            height: width
-            source: "object-unlocked"
-            color: meoTheme.onSuccessContainer
-        }
+        scale: 0.8
     }
 
     states: [
         State {
             name: "collapsed"
             PropertyChanges {
-                target: ambientScrim
+                target: scrim
                 opacity: 0.06
             }
             PropertyChanges {
-                target: scrim
-                opacity: 0.0
-            }
-            PropertyChanges {
-                target: unlockBadge
+                target: unlockIcon
                 opacity: 0
-                scale: 0.72
+                scale: 0.8
             }
         },
         State {
             name: "expanded"
             PropertyChanges {
-                target: ambientScrim
-                opacity: 0.0
-            }
-            PropertyChanges {
                 target: scrim
-                opacity: 1.0
+                opacity: 0.38
             }
             PropertyChanges {
-                target: unlockBadge
+                target: unlockIcon
                 opacity: 0
-                scale: 0.72
+                scale: 0.8
             }
         },
         State {
             name: "success"
             PropertyChanges {
-                target: ambientScrim
-                opacity: 0.0
-            }
-            PropertyChanges {
                 target: scrim
-                opacity: 1.0
+                opacity: 0.38
             }
             PropertyChanges {
-                target: unlockBadge
+                target: unlockIcon
                 opacity: 1
                 scale: 1
             }
@@ -121,42 +86,24 @@ Item {
             from: "collapsed"
             to: "expanded"
 
-            ParallelAnimation {
-                NumberAnimation {
-                    target: ambientScrim
-                    property: "opacity"
-                    duration: meoTheme.durationSpatial
-                    easing.type: Easing.BezierSpline
-                    easing.bezierCurve: meoTheme.easingEmphasizedDecelerate
-                }
-                NumberAnimation {
-                    target: scrim
-                    property: "opacity"
-                    duration: meoTheme.durationSpatial
-                    easing.type: Easing.BezierSpline
-                    easing.bezierCurve: meoTheme.easingEmphasizedDecelerate
-                }
+            NumberAnimation {
+                target: scrim
+                property: "opacity"
+                duration: meoTheme.durationSpatial
+                easing.type: Easing.BezierSpline
+                easing.bezierCurve: meoTheme.easingEmphasizedDecelerate
             }
         },
         Transition {
             from: "expanded"
             to: "collapsed"
 
-            ParallelAnimation {
-                NumberAnimation {
-                    target: ambientScrim
-                    property: "opacity"
-                    duration: meoTheme.durationExit
-                    easing.type: Easing.BezierSpline
-                    easing.bezierCurve: meoTheme.easingStandard
-                }
-                NumberAnimation {
-                    target: scrim
-                    property: "opacity"
-                    duration: meoTheme.durationExit
-                    easing.type: Easing.BezierSpline
-                    easing.bezierCurve: meoTheme.easingStandard
-                }
+            NumberAnimation {
+                target: scrim
+                property: "opacity"
+                duration: meoTheme.durationExit
+                easing.type: Easing.BezierSpline
+                easing.bezierCurve: meoTheme.easingStandard
             }
         },
         Transition {
@@ -164,14 +111,14 @@ Item {
 
             ParallelAnimation {
                 NumberAnimation {
-                    target: unlockBadge
+                    target: unlockIcon
                     property: "scale"
                     duration: meoTheme.durationExit
                     easing.type: Easing.BezierSpline
                     easing.bezierCurve: meoTheme.easingEmphasized
                 }
                 NumberAnimation {
-                    target: unlockBadge
+                    target: unlockIcon
                     property: "opacity"
                     duration: meoTheme.durationFast
                     easing.type: Easing.BezierSpline

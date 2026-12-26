@@ -12,8 +12,9 @@ import Qt5Compat.GraphicalEffects
 
 import org.kde.kirigami as Kirigami
 import org.kde.breeze.components as BreezeComponents
-import org.kde.plasma.components as PlasmaComponents
 import org.kde.plasma.private.keyboardindicator as KeyboardIndicator
+import org.kde.plasma.workspace.keyboardlayout as Keyboards
+import org.kde.plasma.workspace.loginlockscreen as LoginLockScreen
 
 import org.kde.plasma.login as PlasmaLogin
 
@@ -28,25 +29,33 @@ Item {
     Kirigami.Theme.colorSet: Kirigami.Theme.Complementary
     Kirigami.Theme.inherit: false
 
-    MeoGreeterTheme {
-        id: meoTheme
-    }
-
     property string notificationMessage
     property string pendingPowerAction: ""
 
     function confirmPower(action) {
         PlasmaLogin.GreeterState.clearPasswords()
         pendingPowerAction = action
+        powerConfirmation.open()
     }
 
-    function executePendingPowerAction() {
-        const action = root.pendingPowerAction
-        root.pendingPowerAction = ""
-        if (action === "sleep") PlasmaLogin.SessionManagement.suspend()
-        else if (action === "hibernate") PlasmaLogin.SessionManagement.hibernate()
-        else if (action === "reboot") PlasmaLogin.SessionManagement.requestReboot(PlasmaLogin.SessionManagement.ConfirmationMode.Skip)
-        else if (action === "shutdown") PlasmaLogin.SessionManagement.requestShutdown(PlasmaLogin.SessionManagement.ConfirmationMode.Skip)
+    QQC2.Dialog {
+        id: powerConfirmation
+        anchors.centerIn: parent
+        modal: true
+        title: root.pendingPowerAction === "sleep" ? i18nd("plasma_login", "Sleep")
+             : root.pendingPowerAction === "hibernate" ? i18nd("plasma_login", "Hibernate")
+             : root.pendingPowerAction === "reboot" ? i18nd("plasma_login", "Restart")
+             : i18nd("plasma_login", "Shut Down")
+        standardButtons: QQC2.Dialog.Ok | QQC2.Dialog.Cancel
+        onAccepted: {
+            const action = root.pendingPowerAction
+            root.pendingPowerAction = ""
+            if (action === "sleep") PlasmaLogin.SessionManagement.suspend()
+            else if (action === "hibernate") PlasmaLogin.SessionManagement.hibernate()
+            else if (action === "reboot") PlasmaLogin.SessionManagement.requestReboot(PlasmaLogin.SessionManagement.ConfirmationMode.Skip)
+            else if (action === "shutdown") PlasmaLogin.SessionManagement.requestShutdown(PlasmaLogin.SessionManagement.ConfirmationMode.Skip)
+        }
+        onRejected: root.pendingPowerAction = ""
     }
 
     LayoutMirroring.enabled: Qt.application.layoutDirection === Qt.RightToLeft
@@ -57,34 +66,25 @@ Item {
         key: Qt.Key_CapsLock
     }
 
+    BreezeComponents.RejectPasswordAnimation {
+        id: rejectPasswordAnimation
+        target: mainStack
+    }
+
     PlasmaLogin.GreeterEventFilter {
         window: root.Window.window
 
         onKeyPressed: {
             // callLater, as otherwise 'enter' key press would arrive after waking
-            // and the uiVisible check would pass and a login attempt would be made.
-            // Also clear any wake keystroke so pressing Space/letters to reveal the
-            // form does not type an accidental character into the password field.
-            const wasHidden = !loginScreenRoot.uiVisible;
-            Qt.callLater(() => {
-                PlasmaLogin.GreeterState.activateWindow(loginScreenRoot.Window.window);
-                if (wasHidden) {
-                    PlasmaLogin.GreeterState.clearPasswords();
-                }
-            });
+            // and the uiVisible check would pass and a login attempt would be made
+            Qt.callLater(() => PlasmaLogin.GreeterState.activateWindow(loginScreenRoot.Window.window));
         }
 
         onEscapeKeyPressed: {
-            if (root.pendingPowerAction !== "") {
-                root.pendingPowerAction = "";
-                return;
-            }
             PlasmaLogin.GreeterState.timeoutWindow(loginScreenRoot.Window.window);
-            /*
--            if (inputPanel.keyboardActive) {
--                inputPanel.showHide();
--            }
--            */
+            if (Keyboards.KWinVirtualKeyboard.visible) {
+                Keyboards.KWinVirtualKeyboard.active = false;
+            }
             PlasmaLogin.GreeterState.clearPasswords();
         }
     }
@@ -96,17 +96,6 @@ Item {
         hoverEnabled: true
 
         property bool uiVisible: PlasmaLogin.GreeterState.activeWindow === Window.window
-        property real authReveal: uiVisible ? 1.0 : 0.0
-
-        Behavior on authReveal {
-            NumberAnimation {
-                duration: loginScreenRoot.uiVisible ? meoTheme.durationSpatial : meoTheme.durationExit
-                easing.type: Easing.BezierSpline
-                easing.bezierCurve: loginScreenRoot.uiVisible
-                                    ? meoTheme.easingEmphasizedDecelerate
-                                    : meoTheme.easingStandard
-            }
-        }
 
         cursorShape: uiVisible ? Qt.ArrowCursor : Qt.BlankCursor
 
@@ -123,47 +112,31 @@ Item {
             samples: 15
             spread: 0.2
             color: Qt.rgba(0, 0, 0, 0.7)
-            opacity: clock.opacity
+            opacity: 1
+            Behavior on opacity {
+                OpacityAnimator {
+                    duration: Kirigami.Units.veryLongDuration * 2
+                    easing.type: Easing.InOutQuad
+                }
+            }
         }
 
         MeoGreeterClock {
             id: clock
             shadow: clockShadow
-            visible: Settings.showClock && opacity > 0.001
+            visible: Settings.showClock
             active: true
-            opacity: 1.0 - loginScreenRoot.authReveal
-            scale: 1.0 - loginScreenRoot.authReveal * 0.055
             anchors.horizontalCenter: parent.horizontalCenter
-            y: Math.max(32, (parent.height - height) * 0.40 - loginScreenRoot.authReveal * 28)
-        }
+            // Ambient: clock sits in the upper-middle of the wallpaper.
+            // Credentials revealed: it lifts slightly to make room for the
+            // sign-in area at the bottom, as on the lock screen.
+            y: parent.height * (loginScreenRoot.uiVisible ? 0.12 : 0.22)
 
-        // Compact top-left clock shown once the credential surface reveals,
-        // matching the lock screen's non-colliding time indicator.
-        Rectangle {
-            id: compactTopClock
-            anchors.left: parent.left
-            anchors.top: parent.top
-            anchors.leftMargin: 24
-            anchors.topMargin: 18
-            implicitWidth: compactClockLabel.implicitWidth + 24
-            implicitHeight: compactClockLabel.implicitHeight + 12
-            radius: height / 2
-            color: Qt.alpha(meoTheme.surfaceContainerHigh, 0.72)
-            border.width: 1
-            border.color: Qt.alpha(meoTheme.outlineVariant, 0.4)
-            visible: Settings.showClock && opacity > 0.001
-            opacity: loginScreenRoot.authReveal
-
-            Text {
-                id: compactClockLabel
-                anchors.centerIn: parent
-                text: Qt.formatTime(clock.currentTime, Qt.locale(), Locale.ShortFormat)
-                      + "  ·  "
-                      + Qt.locale().toString(clock.currentTime, "ddd, MMM d")
-                font.family: meoTheme.plainFont
-                font.pixelSize: 13
-                font.weight: Font.Medium
-                color: meoTheme.onSurface
+            Behavior on y {
+                NumberAnimation {
+                    duration: 500
+                    easing.type: Easing.OutCubic
+                }
             }
         }
 
@@ -175,8 +148,14 @@ Item {
             anchors.bottom: parent.bottom
             anchors.bottomMargin: Math.max(Kirigami.Units.gridUnit * 2, parent.height * 0.045)
             spacing: Kirigami.Units.largeSpacing
-            opacity: 1.0 - loginScreenRoot.authReveal
+            opacity: loginScreenRoot.uiVisible ? 0 : 1
             visible: opacity > 0.001
+
+            Behavior on opacity {
+                OpacityAnimator {
+                    duration: Kirigami.Units.longDuration
+                }
+            }
 
             Kirigami.Icon {
                 anchors.horizontalCenter: parent.horizontalCenter
@@ -189,7 +168,6 @@ Item {
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: i18nd("plasma_login", "Press any key or click to sign in")
-                font.family: meoTheme.plainFont
                 color: "white"
                 font.pointSize: Kirigami.Theme.defaultFont.pointSize
                 font.weight: Font.Medium
@@ -202,16 +180,23 @@ Item {
             id: mainStack
             anchors.left: parent.left
             anchors.right: parent.right
-            height: Math.min(root.height - 112, 480)
-            y: (root.height - height) * 0.5 + (1.0 - loginScreenRoot.authReveal) * 36
-            scale: 0.94 + loginScreenRoot.authReveal * 0.06
-            transformOrigin: Item.Center
+
+            // Sign-in area lives in the lower part of the screen; the
+            // session screen centres its avatar and password row inside it.
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: Kirigami.Units.gridUnit * 3
+            height: Math.min(root.height * 0.46, Kirigami.Units.gridUnit * 26)
 
             hoverEnabled: true
-            focus: loginScreenRoot.uiVisible
-            enabled: loginScreenRoot.uiVisible
-            visible: opacity > 0.001
-            opacity: loginScreenRoot.authReveal
+
+            focus: true
+
+            opacity: loginScreenRoot.uiVisible ? 1 : 0
+            Behavior on opacity {
+                OpacityAnimator {
+                    duration: Kirigami.Units.longDuration
+                }
+            }
 
             Connections {
                 target: PlasmaLogin.GreeterState
@@ -265,32 +250,36 @@ Item {
 
                 //actionItemsVisible: !inputPanel.keyboardActive
                 actionItems: [
-                    MeoGreeterActionButton {
-                        iconName: "system-hibernate"
+                    BreezeComponents.ActionButton {
+                        icon.name: "system-hibernate"
                         text: i18ndc("plasma_login", "Suspend to disk", "Hibernate")
                         visible: PlasmaLogin.SessionManagement.canHibernate
-                        onClicked: root.confirmPower("hibernate")
+                        onClicked: {
+                            root.confirmPower("hibernate")
+                        }
                     },
-                    MeoGreeterActionButton {
-                        iconName: "system-suspend"
+                    BreezeComponents.ActionButton {
+                        icon.name: "system-suspend"
                         text: i18ndc("plasma_login", "Suspend to RAM", "Sleep")
                         visible: PlasmaLogin.SessionManagement.canSuspend
-                        onClicked: root.confirmPower("sleep")
+                        onClicked: {
+                            root.confirmPower("sleep")
+                        }
                     },
-                    MeoGreeterActionButton {
-                        iconName: "system-reboot"
+                    BreezeComponents.ActionButton {
+                        icon.name: "system-reboot"
                         text: i18nd("plasma_login", "Restart")
                         visible: PlasmaLogin.SessionManagement.canReboot
                         onClicked: root.confirmPower("reboot")
                     },
-                    MeoGreeterActionButton {
-                        iconName: "system-shutdown"
+                    BreezeComponents.ActionButton {
+                        icon.name: "system-shutdown"
                         text: i18nd("plasma_login", "Shut Down")
                         visible: PlasmaLogin.SessionManagement.canShutdown
                         onClicked: root.confirmPower("shutdown")
                     },
-                    MeoGreeterActionButton {
-                        iconName: "system-user-prompt"
+                    BreezeComponents.ActionButton {
+                        icon.name: "system-user-prompt"
                         text: i18ndc("plasma_login", "For switching to a username and password prompt", "Other…")
                         onClicked: PlasmaLogin.GreeterState.loginState = PlasmaLogin.GreeterState.LoginState.UserPrompt
                         visible: !userListComponent.showUsernamePrompt
@@ -299,89 +288,65 @@ Item {
                 onLoginRequest: (username, password) => root.handleLoginRequest(username, password)
             }
 
-            readonly property real zoomFactor: 1.08
+            readonly property real zoomFactor: 1.5
 
             popEnter: Transition {
-                ParallelAnimation {
-                    NumberAnimation {
-                        property: "scale"
-                        from: mainStack.zoomFactor
-                        to: 1
-                        duration: meoTheme.durationSpatial
-                        easing.type: Easing.BezierSpline
-                        easing.bezierCurve: meoTheme.easingEmphasizedDecelerate
-                    }
-                    NumberAnimation {
-                        property: "opacity"
-                        from: 0
-                        to: 1
-                        duration: meoTheme.durationDefault
-                        easing.type: Easing.BezierSpline
-                        easing.bezierCurve: meoTheme.easingStandardDecelerate
-                    }
+                ScaleAnimator {
+                    from: mainStack.zoomFactor
+                    to: 1
+                    duration: Kirigami.Units.veryLongDuration
+                    easing.type: Easing.OutCubic
+                }
+                OpacityAnimator {
+                    from: 0
+                    to: 1
+                    duration: Kirigami.Units.veryLongDuration
+                    easing.type: Easing.OutCubic
                 }
             }
 
             popExit: Transition {
-                ParallelAnimation {
-                    NumberAnimation {
-                        property: "scale"
-                        from: 1
-                        to: 1 / mainStack.zoomFactor
-                        duration: meoTheme.durationExit
-                        easing.type: Easing.BezierSpline
-                        easing.bezierCurve: meoTheme.easingStandard
-                    }
-                    NumberAnimation {
-                        property: "opacity"
-                        from: 1
-                        to: 0
-                        duration: meoTheme.durationFast
-                        easing.type: Easing.BezierSpline
-                        easing.bezierCurve: meoTheme.easingStandard
-                    }
+                ScaleAnimator {
+                    from: 1
+                    to: 1 / mainStack.zoomFactor
+                    duration: Kirigami.Units.veryLongDuration
+                    easing.type: Easing.OutCubic
+                }
+                OpacityAnimator {
+                    from: 1
+                    to: 0
+                    duration: Kirigami.Units.veryLongDuration
+                    easing.type: Easing.OutCubic
                 }
             }
 
             pushEnter: Transition {
-                ParallelAnimation {
-                    NumberAnimation {
-                        property: "scale"
-                        from: 1 / mainStack.zoomFactor
-                        to: 1
-                        duration: meoTheme.durationSpatial
-                        easing.type: Easing.BezierSpline
-                        easing.bezierCurve: meoTheme.easingEmphasizedDecelerate
-                    }
-                    NumberAnimation {
-                        property: "opacity"
-                        from: 0
-                        to: 1
-                        duration: meoTheme.durationDefault
-                        easing.type: Easing.BezierSpline
-                        easing.bezierCurve: meoTheme.easingStandardDecelerate
-                    }
+                ScaleAnimator {
+                    from: 1 / mainStack.zoomFactor
+                    to: 1
+                    duration: Kirigami.Units.veryLongDuration
+                    easing.type: Easing.OutCubic
+                }
+                OpacityAnimator {
+                    from: 0
+                    to: 1
+                    duration: Kirigami.Units.veryLongDuration
+                    easing.type: Easing.OutCubic
                 }
             }
 
             pushExit: Transition {
-                ParallelAnimation {
-                    NumberAnimation {
-                        property: "scale"
-                        from: 1
-                        to: mainStack.zoomFactor
-                        duration: meoTheme.durationExit
-                        easing.type: Easing.BezierSpline
-                        easing.bezierCurve: meoTheme.easingStandard
-                    }
-                    NumberAnimation {
-                        property: "opacity"
-                        from: 1
-                        to: 0
-                        duration: meoTheme.durationFast
-                        easing.type: Easing.BezierSpline
-                        easing.bezierCurve: meoTheme.easingStandard
-                    }
+                ScaleAnimator {
+                    from: 1
+                    to: mainStack.zoomFactor
+                    duration: Kirigami.Units.veryLongDuration
+                    easing.type: Easing.OutCubic
+                }
+                OpacityAnimator {
+                    from: 1
+                    to: 0
+                    duration: Kirigami.Units.veryLongDuration
+                    easing.type: Easing.OutCubic
                 }
             }
         }
@@ -422,32 +387,36 @@ Item {
 
                 //actionItemsVisible: !inputPanel.keyboardActive
                 actionItems: [
-                    MeoGreeterActionButton {
-                        iconName: "system-hibernate"
+                    BreezeComponents.ActionButton {
+                        icon.name: "system-hibernate"
                         text: i18ndc("plasma_login", "Suspend to disk", "Hibernate")
                         visible: PlasmaLogin.SessionManagement.canHibernate
-                        onClicked: root.confirmPower("hibernate")
+                        onClicked: {
+                            root.confirmPower("hibernate")
+                        }
                     },
-                    MeoGreeterActionButton {
-                        iconName: "system-suspend"
+                    BreezeComponents.ActionButton {
+                        icon.name: "system-suspend"
                         text: i18ndc("plasma_login", "Suspend to RAM", "Sleep")
                         visible: PlasmaLogin.SessionManagement.canSuspend
-                        onClicked: root.confirmPower("sleep")
+                        onClicked: {
+                            root.confirmPower("sleep")
+                        }
                     },
-                    MeoGreeterActionButton {
-                        iconName: "system-reboot"
+                    BreezeComponents.ActionButton {
+                        icon.name: "system-reboot"
                         text: i18nd("plasma_login", "Restart")
                         visible: PlasmaLogin.SessionManagement.canReboot
                         onClicked: root.confirmPower("reboot")
                     },
-                    MeoGreeterActionButton {
-                        iconName: "system-shutdown"
+                    BreezeComponents.ActionButton {
+                        icon.name: "system-shutdown"
                         text: i18nd("plasma_login", "Shut Down")
                         visible: PlasmaLogin.SessionManagement.canShutdown
                         onClicked: root.confirmPower("shutdown")
                     },
-                    MeoGreeterActionButton {
-                        iconName: "system-user-list"
+                    BreezeComponents.ActionButton {
+                        icon.name: "system-user-list"
                         text: i18nd("plasma_login", "List Users")
                         onClicked: PlasmaLogin.GreeterState.loginState = PlasmaLogin.GreeterState.LoginState.UserList
                     }
@@ -455,158 +424,20 @@ Item {
             }
         }
 
-        RowLayout {
+        LoginLockScreen.Footer {
             id: footer
-            anchors.bottom: parent.bottom
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.margins: 18
 
-            spacing: 10
-
-            opacity: loginScreenRoot.authReveal
+            opacity: loginScreenRoot.uiVisible ? 1 : 0
             visible: opacity > 0.001
 
-            /* Virtual keyboard & Session pills */
-            Rectangle {
-                visible: keyboardButton.visible || sessionButton.visible
-                implicitWidth: sessionControlsRow.implicitWidth + 16
-                implicitHeight: Math.max(keyboardButton.implicitHeight, sessionButton.implicitHeight) + 8
-                radius: height / 2
-                color: Qt.alpha(meoTheme.surfaceContainerHigh, 0.78)
-                border.width: 1
-                border.color: Qt.alpha(meoTheme.outlineVariant, 0.45)
-
-                RowLayout {
-                    id: sessionControlsRow
-                    anchors.centerIn: parent
-                    spacing: 4
-
-                    KeyboardButton {
-                        id: keyboardButton
-                    }
-
-                    SessionButton {
-                        id: sessionButton
-
-                        onActivated: {
-                            userListComponent.mainPasswordBox.forceActiveFocus();
-                        }
-
-                        Layout.fillHeight: true
-                    }
+            Behavior on opacity {
+                OpacityAnimator {
+                    duration: Kirigami.Units.longDuration
                 }
             }
 
-            Item {
-                Layout.fillWidth: true
-            }
-
-            Rectangle {
-                implicitWidth: batteryIndicator.implicitWidth + 20
-                implicitHeight: Math.max(36, batteryIndicator.implicitHeight + 8)
-                radius: height / 2
-                visible: batteryIndicator.visible
-                color: Qt.alpha(meoTheme.surfaceContainerHigh, 0.78)
-                border.width: 1
-                border.color: Qt.alpha(meoTheme.outlineVariant, 0.45)
-
-                BreezeComponents.Battery {
-                    id: batteryIndicator
-                    anchors.centerIn: parent
-                }
-            }
-        }
-    }
-
-    // Meo-styled modal power confirmation overlay
-    Rectangle {
-        id: powerConfirmationOverlay
-        anchors.fill: parent
-        color: Qt.alpha(meoTheme.scrim, 0.48)
-        visible: root.pendingPowerAction !== ""
-        z: 10
-
-        MouseArea {
-            anchors.fill: parent
-            onClicked: root.pendingPowerAction = ""
-        }
-
-        Rectangle {
-            anchors.centerIn: parent
-            width: Math.min(parent.width - 48, 360)
-            implicitHeight: dialogColumn.implicitHeight + 48
-            radius: 28
-            color: meoTheme.surfaceContainerHigh
-            border.width: 1
-            border.color: Qt.alpha(meoTheme.outlineVariant, 0.5)
-
-            MouseArea {
-                anchors.fill: parent
-            }
-
-            ColumnLayout {
-                id: dialogColumn
-                anchors.fill: parent
-                anchors.margins: 24
-                spacing: 16
-
-                Text {
-                    Layout.fillWidth: true
-                    text: root.pendingPowerAction === "sleep" ? i18nd("plasma_login", "Sleep")
-                         : root.pendingPowerAction === "hibernate" ? i18nd("plasma_login", "Hibernate")
-                         : root.pendingPowerAction === "reboot" ? i18nd("plasma_login", "Restart")
-                         : i18nd("plasma_login", "Shut Down")
-                    font.family: meoTheme.plainFont
-                    font.pixelSize: 20
-                    font.weight: Font.Medium
-                    color: meoTheme.onSurface
-                }
-
-                Text {
-                    Layout.fillWidth: true
-                    text: i18nd("plasma_login", "Confirm this power action?")
-                    font.family: meoTheme.plainFont
-                    font.pixelSize: 14
-                    color: meoTheme.onSurfaceVariant
-                    wrapMode: Text.WordWrap
-                }
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    Layout.topMargin: 4
-                    spacing: 10
-
-                    Item { Layout.fillWidth: true }
-
-                    MeoGreeterActionButton {
-                        text: i18nd("plasma_login", "Cancel")
-                        onClicked: root.pendingPowerAction = ""
-                    }
-
-                    QQC2.AbstractButton {
-                        implicitHeight: 40
-                        implicitWidth: Math.max(96, confirmText.implicitWidth + 32)
-                        hoverEnabled: true
-                        onClicked: root.executePendingPowerAction()
-
-                        background: Rectangle {
-                            radius: height / 2
-                            color: meoTheme.primary
-                        }
-
-                        contentItem: Text {
-                            id: confirmText
-                            text: i18nd("plasma_login", "Continue")
-                            font.family: meoTheme.plainFont
-                            font.pixelSize: 13
-                            font.weight: Font.Medium
-                            color: meoTheme.onPrimary
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
-                        }
-                    }
-                }
+            onOskActivated: {
+                userListComponent.mainPasswordBox.forceActiveFocus();
             }
         }
     }
@@ -620,23 +451,29 @@ Item {
     Connections {
         target: PlasmaLogin.Authenticator
 
+        // e.g. pam_u2f's "cue" asking the user to touch their key. Not auto-cleared
+        // like "Login Failed" is: handleLoginRequest() clears it on the next attempt.
+        function onInformationMessage(message) {
+            // A reset pending from an earlier failure would clear this one early.
+            notificationResetTimer.stop();
+            notificationMessage = message;
+        }
+
         function onLoginFailed() {
             notificationMessage = i18nd("plasma_login", "Login Failed");
+            // Only failures time out; started here rather than on every change.
+            notificationResetTimer.start();
 
             footer.enabled = true;
             mainStack.enabled = true;
             userListComponent.userList.opacity = 1;
+
+            rejectPasswordAnimation.start();
         }
 
         function onLoginSucceeded() {
             mainStack.opacity = 0;
             footer.opacity = 0;
-        }
-    }
-
-    onNotificationMessageChanged: {
-        if (notificationMessage) {
-            notificationResetTimer.start();
         }
     }
 

@@ -33,39 +33,37 @@ Item {
     }
 
     readonly property real glyphSize: Math.max(Kirigami.Units.gridUnit * 6,
-                                               (root.parent ? root.parent.height : 900) * 0.205)
+                                               (root.parent ? root.parent.height : 900) * 0.2)
 
     Column {
         anchors.centerIn: parent
-        spacing: Kirigami.Units.largeSpacing
+        spacing: Kirigami.Units.smallSpacing
 
-        // Hours stacked above minutes, bold brand face, with a small date
-        // line beneath (matching Meo Session Lock).
+        // Hours stacked above minutes, light and large, with a small date
+        // line beneath (Googlebook-style lock/login clock).
         Column {
             anchors.horizontalCenter: parent.horizontalCenter
-            spacing: -root.glyphSize * 0.10
+            spacing: -root.glyphSize * 0.16
 
             Text {
                 id: clockText
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: Qt.formatTime(root.currentTime, Qt.locale().timeFormat(Locale.ShortFormat).indexOf("AP") >= 0
                                     || Qt.locale().timeFormat(Locale.ShortFormat).indexOf("ap") >= 0 ? "h" : "HH")
-                font.family: meoTheme.brandFont
+                font.family: meoTheme.plainFont
                 font.pixelSize: root.glyphSize
-                font.weight: Font.Bold
-                font.letterSpacing: -root.glyphSize * 0.01
-                lineHeight: 0.86
+                font.weight: Font.Light
+                font.letterSpacing: -root.glyphSize * 0.02
                 color: "white"
             }
 
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: Qt.formatTime(root.currentTime, "mm")
-                font.family: meoTheme.brandFont
+                font.family: meoTheme.plainFont
                 font.pixelSize: root.glyphSize
-                font.weight: Font.Bold
-                font.letterSpacing: -root.glyphSize * 0.01
-                lineHeight: 0.86
+                font.weight: Font.Light
+                font.letterSpacing: -root.glyphSize * 0.02
                 color: "white"
             }
         }
