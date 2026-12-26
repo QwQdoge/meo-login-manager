@@ -2,9 +2,12 @@
  * SPDX-FileCopyrightText: 2026 MeoArch contributors
  * SPDX-License-Identifier: LGPL-2.0-or-later
  *
- * Self-contained Material 3 expressive pill password field matching
- * MeoLockScreenPasswordField.qml (64px pill, expressive M3 geometric
- * password mask shapes, and morphing primary submit button).
+ * Self-contained Caelestia-faithful Material 3 expressive pill password field
+ * matching MeoLockScreenPasswordField.qml:
+ * - Fast 200ms pill width expansion
+ * - Each typed char pops in as a shuffled M3 shape, holds 180ms, then smoothly
+ *   morphs into a small circle (scale 2/3)
+ * - Submit button smoothly morphs from Circle (arrow icon) to Arrow (90 deg)
  */
 
 import QtQuick
@@ -17,16 +20,26 @@ QQC2.TextField {
     property bool showPassword: false
     property bool failed: false
     readonly property bool hasInput: text.length > 0
-    readonly property var maskShapes: [
-        "Slanted", "Arch", "Fan", "Arrow", "SemiCircle", "Triangle",
-        "Diamond", "ClamShell", "Pentagon", "Gem", "Sunny",
-        "Cookie4Sided", "Ghostish", "SoftBurst"
-    ]
-    readonly property real maskShapeSize: 18
+    readonly property var shapeQueue: {
+        const shapes = [
+            "Slanted", "Arch", "Fan", "Arrow", "SemiCircle", "Triangle",
+            "Diamond", "ClamShell", "Pentagon", "Gem", "Sunny",
+            "VerySunny", "Cookie4Sided", "Ghostish", "SoftBurst"
+        ];
+        for (let i = shapes.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            const tmp = shapes[i];
+            shapes[i] = shapes[j];
+            shapes[j] = tmp;
+        }
+        return shapes;
+    }
+    readonly property real charBaseSize: 16
     readonly property real emptyFieldWidth: 304
     readonly property real filledFieldWidth: Math.min(480,
                                                       Math.max(360,
                                                                parent ? parent.width * 0.8 : 480))
+    property real submitMorphProgress: hasInput ? 1.0 : 0.0
     property alias submitButton: submitBtn
 
     signal unlockRequested()
@@ -58,15 +71,61 @@ QQC2.TextField {
 
     Behavior on implicitWidth {
         NumberAnimation {
-            duration: meoTheme.durationSpatial
+            duration: 200
             easing.type: Easing.BezierSpline
             easing.bezierCurve: meoTheme.easingEmphasizedDecelerate
+        }
+    }
+
+    Behavior on submitMorphProgress {
+        NumberAnimation {
+            duration: 200
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: meoTheme.easingEmphasized
         }
     }
 
     onAccepted: {
         if (hasInput) {
             unlockRequested();
+        }
+    }
+
+    // Polar radial sample of an expressive M3 shape at angle theta in [0, 2*pi),
+    // smoothly blended with unit circle (1.0) via morphProgress in [0, 1].
+    function shapeRadiusAt(kind, theta) {
+        function polyR(sides, phase) {
+            const step = (Math.PI * 2) / sides;
+            const a = ((theta - phase) % step + step) % step - step / 2;
+            return Math.min(1.0, Math.cos(Math.PI / sides) / Math.max(0.25, Math.cos(a)));
+        }
+        function starR(points, innerRatio, phase) {
+            const wave = 0.5 + 0.5 * Math.cos(points * (theta - phase));
+            return innerRatio + (1.0 - innerRatio) * wave;
+        }
+        switch (kind) {
+        case "Triangle": return polyR(3, -Math.PI / 2);
+        case "Diamond": return polyR(4, -Math.PI / 2);
+        case "Pentagon": return polyR(5, -Math.PI / 2);
+        case "ClamShell":
+        case "Gem": return polyR(6, 0);
+        case "Slanted": return 0.78 + 0.22 * Math.cos(2 * (theta - Math.PI / 5));
+        case "Cookie4Sided": return starR(4, 0.68, Math.PI / 4);
+        case "Sunny": return starR(8, 0.72, -Math.PI / 2);
+        case "VerySunny": return starR(10, 0.66, -Math.PI / 2);
+        case "SoftBurst": return starR(6, 0.70, 0);
+        case "Arch":
+        case "SemiCircle": return Math.sin(theta) > 0.25 ? 0.72 : 1.0;
+        case "Fan": return 0.74 + 0.26 * Math.cos(3 * (theta - Math.PI / 6));
+        case "Ghostish": return 0.76 + 0.24 * Math.sin(3 * theta);
+        case "Arrow": {
+            // Expressive rounded arrowhead pointing up (-pi/2)
+            const a = theta + Math.PI / 2;
+            const c = Math.cos(a);
+            if (c > 0) return 0.66 + 0.34 * Math.pow(c, 1.4);
+            return 0.52 + 0.42 * Math.abs(Math.sin(a));
+        }
+        default: return 1.0;
         }
     }
 
@@ -80,7 +139,7 @@ QQC2.TextField {
 
         Behavior on border.color {
             ColorAnimation {
-                duration: meoTheme.durationFast
+                duration: 150
                 easing.type: Easing.BezierSpline
                 easing.bezierCurve: meoTheme.easingStandard
             }
@@ -135,7 +194,8 @@ QQC2.TextField {
         }
     }
 
-    // Expressive M3 geometric shape mask (count-only, matching MeoLockScreenPasswordField)
+    // Caelestia-style expressive character mask:
+    // Each typed char pops in as a shuffled M3 shape, holds 180ms, then morphs smoothly into a small circle.
     Item {
         id: expressivePasswordMask
         anchors.left: parent.left
@@ -143,7 +203,7 @@ QQC2.TextField {
         anchors.right: parent.right
         anchors.rightMargin: field.rightPadding
         anchors.verticalCenter: parent.verticalCenter
-        height: Math.max(32, field.maskShapeSize * 1.6)
+        height: Math.max(32, field.charBaseSize * 1.8)
         visible: field.hasInput && !field.showPassword
         clip: true
 
@@ -158,63 +218,134 @@ QQC2.TextField {
             model: field.showPassword ? 0 : field.text.length
             contentX: Math.max(0, contentWidth - width)
 
-            add: Transition {
-                ParallelAnimation {
-                    NumberAnimation {
-                        property: "scale"
-                        from: 0.35
-                        to: 1.0
-                        duration: meoTheme.durationFast
-                        easing.type: Easing.BezierSpline
-                        easing.bezierCurve: meoTheme.easingEmphasizedDecelerate
-                    }
-                    NumberAnimation {
-                        property: "opacity"
-                        from: 0.0
-                        to: 1.0
-                        duration: meoTheme.durationFast
-                        easing.type: Easing.BezierSpline
-                        easing.bezierCurve: meoTheme.easingStandard
-                    }
-                }
-            }
-
-            remove: Transition {
-                ParallelAnimation {
-                    NumberAnimation {
-                        property: "scale"
-                        to: 0.55
-                        duration: 140
-                        easing.type: Easing.BezierSpline
-                        easing.bezierCurve: meoTheme.easingStandardAccelerate
-                    }
-                    NumberAnimation {
-                        property: "opacity"
-                        to: 0.0
-                        duration: 140
-                        easing.type: Easing.BezierSpline
-                        easing.bezierCurve: meoTheme.easingStandard
-                    }
-                }
-            }
-
             delegate: Item {
+                id: charItem
                 required property int index
 
-                width: field.maskShapeSize * 1.35
-                height: maskList.height
+                implicitWidth: field.charBaseSize
+                implicitHeight: maskList.height
+                width: implicitWidth
+                height: implicitHeight
+                property real morphToCircle: 0.0
+                property real shapeScale: 1.0
+
+                ListView.onRemove: {
+                    initAnim.stop();
+                    removeAnim.start();
+                }
+
+                SequentialAnimation {
+                    id: initAnim
+                    running: true
+
+                    ParallelAnimation {
+                        NumberAnimation {
+                            target: charItem
+                            property: "opacity"
+                            from: 0
+                            to: 1
+                            duration: 130
+                            easing.type: Easing.BezierSpline
+                            easing.bezierCurve: meoTheme.easingStandard
+                        }
+                        NumberAnimation {
+                            target: charItem
+                            property: "scale"
+                            from: 0
+                            to: 1
+                            duration: 190
+                            easing.type: Easing.BezierSpline
+                            easing.bezierCurve: meoTheme.easingEmphasizedDecelerate
+                        }
+                        NumberAnimation {
+                            target: charItem
+                            property: "implicitWidth"
+                            from: field.charBaseSize
+                            to: field.charBaseSize * 1.3
+                            duration: 140
+                            easing.type: Easing.BezierSpline
+                            easing.bezierCurve: meoTheme.easingStandard
+                        }
+                    }
+
+                    PauseAnimation {
+                        duration: 180
+                    }
+
+                    ParallelAnimation {
+                        NumberAnimation {
+                            target: charItem
+                            property: "morphToCircle"
+                            to: 1.0
+                            duration: 200
+                            easing.type: Easing.BezierSpline
+                            easing.bezierCurve: meoTheme.easingEmphasized
+                        }
+                        NumberAnimation {
+                            target: charItem
+                            property: "shapeScale"
+                            to: 2 / 3
+                            duration: 200
+                            easing.type: Easing.BezierSpline
+                            easing.bezierCurve: meoTheme.easingEmphasizedDecelerate
+                        }
+                        NumberAnimation {
+                            target: charItem
+                            property: "implicitWidth"
+                            to: field.charBaseSize
+                            duration: 160
+                            easing.type: Easing.BezierSpline
+                            easing.bezierCurve: meoTheme.easingStandard
+                        }
+                    }
+                }
+
+                SequentialAnimation {
+                    id: removeAnim
+
+                    PropertyAction {
+                        target: charItem
+                        property: "ListView.delayRemove"
+                        value: true
+                    }
+                    ParallelAnimation {
+                        NumberAnimation {
+                            target: charItem
+                            property: "opacity"
+                            to: 0
+                            duration: 120
+                            easing.type: Easing.BezierSpline
+                            easing.bezierCurve: meoTheme.easingStandard
+                        }
+                        NumberAnimation {
+                            target: charItem
+                            property: "scale"
+                            to: 0.5
+                            duration: 120
+                            easing.type: Easing.BezierSpline
+                            easing.bezierCurve: meoTheme.easingStandardAccelerate
+                        }
+                    }
+                    PropertyAction {
+                        target: charItem
+                        property: "ListView.delayRemove"
+                        value: false
+                    }
+                }
 
                 Canvas {
                     id: shapeGlyph
                     anchors.centerIn: parent
-                    width: field.maskShapeSize
-                    height: field.maskShapeSize
-                    rotation: (index % 2 === 0 ? -1 : 1) * (index % 4) * 7
+                    width: field.charBaseSize * 1.5
+                    height: width
+                    scale: charItem.shapeScale
                     antialiasing: true
 
-                    readonly property string shapeKind: field.maskShapes[index % field.maskShapes.length]
+                    readonly property string shapeKind: field.shapeQueue[charItem.index % field.shapeQueue.length]
                     readonly property color fillColor: meoTheme.onSurface
+                    readonly property real morph: charItem.morphToCircle
 
+                    onMorphChanged: requestPaint()
                     onFillColorChanged: requestPaint()
                     Component.onCompleted: requestPaint()
 
@@ -224,84 +355,27 @@ QQC2.TextField {
                         ctx.fillStyle = fillColor;
                         const cx = width / 2;
                         const cy = height / 2;
-                        const r = width * 0.44;
-
-                        function drawPoly(sides, rotOffset, starRatio) {
-                            ctx.beginPath();
-                            const total = starRatio > 0 ? sides * 2 : sides;
-                            for (let i = 0; i < total; i++) {
-                                const rad = (starRatio > 0 && i % 2 === 1) ? r * starRatio : r;
-                                const a = rotOffset + (i / total) * Math.PI * 2;
-                                const x = cx + Math.cos(a) * rad;
-                                const y = cy + Math.sin(a) * rad;
-                                if (i === 0) ctx.moveTo(x, y);
-                                else ctx.lineTo(x, y);
-                            }
-                            ctx.closePath();
-                            ctx.fill();
+                        const baseR = width * 0.44;
+                        const steps = 48;
+                        ctx.beginPath();
+                        for (let i = 0; i <= steps; i++) {
+                            const theta = (i / steps) * Math.PI * 2;
+                            const sr = field.shapeRadiusAt(shapeKind, theta);
+                            const r = baseR * (sr + (1.0 - sr) * morph);
+                            const x = cx + Math.cos(theta) * r;
+                            const y = cy + Math.sin(theta) * r;
+                            if (i === 0) ctx.moveTo(x, y);
+                            else ctx.lineTo(x, y);
                         }
-
-                        switch (shapeKind) {
-                        case "Triangle":
-                            drawPoly(3, -Math.PI / 2, 0);
-                            break;
-                        case "Diamond":
-                            drawPoly(4, -Math.PI / 2, 0);
-                            break;
-                        case "Pentagon":
-                            drawPoly(5, -Math.PI / 2, 0);
-                            break;
-                        case "ClamShell":
-                        case "Gem":
-                            drawPoly(6, 0, 0);
-                            break;
-                        case "Cookie4Sided":
-                            drawPoly(4, Math.PI / 4, 0.72);
-                            break;
-                        case "Sunny":
-                        case "SoftBurst":
-                            drawPoly(8, -Math.PI / 2, 0.72);
-                            break;
-                        case "SemiCircle":
-                        case "Arch":
-                            ctx.beginPath();
-                            ctx.arc(cx, cy + r * 0.15, r, Math.PI, 0, false);
-                            ctx.lineTo(cx + r, cy + r * 0.75);
-                            ctx.lineTo(cx - r, cy + r * 0.75);
-                            ctx.closePath();
-                            ctx.fill();
-                            break;
-                        case "Slanted":
-                            ctx.beginPath();
-                            ctx.moveTo(cx - r * 0.55, cy - r * 0.85);
-                            ctx.lineTo(cx + r * 0.95, cy - r * 0.85);
-                            ctx.lineTo(cx + r * 0.55, cy + r * 0.85);
-                            ctx.lineTo(cx - r * 0.95, cy + r * 0.85);
-                            ctx.closePath();
-                            ctx.fill();
-                            break;
-                        case "Arrow":
-                            ctx.beginPath();
-                            ctx.moveTo(cx, cy - r);
-                            ctx.lineTo(cx + r * 0.92, cy + r * 0.85);
-                            ctx.lineTo(cx, cy + r * 0.35);
-                            ctx.lineTo(cx - r * 0.92, cy + r * 0.85);
-                            ctx.closePath();
-                            ctx.fill();
-                            break;
-                        default:
-                            ctx.beginPath();
-                            ctx.arc(cx, cy, r * 0.88, 0, Math.PI * 2);
-                            ctx.fill();
-                            break;
-                        }
+                        ctx.closePath();
+                        ctx.fill();
                     }
                 }
             }
         }
     }
 
-    // Trailing submit button (48x48, matching MeoLockScreenPasswordField)
+    // Caelestia-style morphing submit button (Circle -> Arrow rotated 90 deg)
     QQC2.AbstractButton {
         id: submitBtn
         anchors.right: parent.right
@@ -316,34 +390,62 @@ QQC2.TextField {
         Keys.onEnterPressed: clicked()
         Keys.onReturnPressed: clicked()
 
-        background: Rectangle {
-            radius: field.hasInput ? 16 : width / 2
-            color: field.hasInput
-                   ? (submitBtn.pressed ? Qt.darker(meoTheme.primary, 1.12) : meoTheme.primary)
-                   : meoTheme.surfaceContainerHigh
-            scale: field.hasInput
-                   ? (submitBtn.pressed ? 0.88 : (submitBtn.hovered ? 1.06 : 0.96))
-                   : 1.0
+        background: Item {
+            Canvas {
+                id: submitShape
+                anchors.fill: parent
+                anchors.margins: 4
+                rotation: field.LayoutMirroring.enabled ? -90 : 90
+                scale: field.hasInput
+                       ? (submitBtn.pressed ? 0.60 : submitBtn.hovered ? 0.80 : 0.70)
+                       : 1.0
+                antialiasing: true
 
-            Behavior on radius {
-                NumberAnimation {
-                    duration: meoTheme.durationDefault
-                    easing.type: Easing.BezierSpline
-                    easing.bezierCurve: meoTheme.easingEmphasized
+                readonly property real morph: field.submitMorphProgress
+                readonly property color fillColor: field.hasInput
+                                                   ? meoTheme.primary
+                                                   : meoTheme.surfaceContainerHigh
+
+                onMorphChanged: requestPaint()
+                onFillColorChanged: requestPaint()
+                Component.onCompleted: requestPaint()
+
+                Behavior on scale {
+                    NumberAnimation {
+                        duration: 160
+                        easing.type: Easing.BezierSpline
+                        easing.bezierCurve: meoTheme.easingEmphasizedDecelerate
+                    }
                 }
-            }
-            Behavior on color {
-                ColorAnimation {
-                    duration: meoTheme.durationFast
-                    easing.type: Easing.BezierSpline
-                    easing.bezierCurve: meoTheme.easingStandard
+
+                Behavior on fillColor {
+                    ColorAnimation {
+                        duration: 150
+                        easing.type: Easing.BezierSpline
+                        easing.bezierCurve: meoTheme.easingStandard
+                    }
                 }
-            }
-            Behavior on scale {
-                NumberAnimation {
-                    duration: meoTheme.durationFast
-                    easing.type: Easing.BezierSpline
-                    easing.bezierCurve: meoTheme.easingEmphasizedDecelerate
+
+                onPaint: {
+                    const ctx = getContext("2d");
+                    ctx.clearRect(0, 0, width, height);
+                    ctx.fillStyle = fillColor;
+                    const cx = width / 2;
+                    const cy = height / 2;
+                    const baseR = width * 0.48;
+                    const steps = 64;
+                    ctx.beginPath();
+                    for (let i = 0; i <= steps; i++) {
+                        const theta = (i / steps) * Math.PI * 2;
+                        const ar = field.shapeRadiusAt("Arrow", theta);
+                        const r = baseR * (1.0 + (ar - 1.0) * morph);
+                        const x = cx + Math.cos(theta) * r;
+                        const y = cy + Math.sin(theta) * r;
+                        if (i === 0) ctx.moveTo(x, y);
+                        else ctx.lineTo(x, y);
+                    }
+                    ctx.closePath();
+                    ctx.fill();
                 }
             }
         }
@@ -355,7 +457,16 @@ QQC2.TextField {
                 height: 22
                 source: field.LayoutMirroring.enabled ? "go-previous" : "go-next"
                 isMask: true
-                color: field.hasInput ? meoTheme.onPrimary : meoTheme.onSurfaceVariant
+                color: meoTheme.onSurfaceVariant
+                opacity: field.hasInput ? 0 : 1
+
+                Behavior on opacity {
+                    NumberAnimation {
+                        duration: 150
+                        easing.type: Easing.BezierSpline
+                        easing.bezierCurve: meoTheme.easingStandard
+                    }
+                }
             }
         }
     }

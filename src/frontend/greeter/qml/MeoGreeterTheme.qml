@@ -86,10 +86,10 @@ QtObject {
     readonly property color successContainer: darkMode ? "#164A27" : "#D8F3DC"
     readonly property color onSuccessContainer: darkMode ? "#C1F1CB" : "#123C20"
 
-    readonly property int durationFast: 180
-    readonly property int durationDefault: 250
-    readonly property int durationSpatial: 480
-    readonly property int durationExit: 320
+    readonly property int durationFast: 150
+    readonly property int durationDefault: 200
+    readonly property int durationSpatial: 340
+    readonly property int durationExit: 240
 
     readonly property list<real> easingStandard: [0.2, 0, 0, 1]
     readonly property list<real> easingStandardAccelerate: [0.3, 0, 1, 1]
