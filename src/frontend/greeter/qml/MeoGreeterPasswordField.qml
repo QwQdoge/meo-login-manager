@@ -402,9 +402,9 @@ QQC2.TextField {
                 antialiasing: true
 
                 readonly property real morph: field.submitMorphProgress
-                readonly property color fillColor: field.hasInput
-                                                   ? meoTheme.primary
-                                                   : meoTheme.surfaceContainerHigh
+                property color fillColor: field.hasInput
+                                          ? meoTheme.primary
+                                          : meoTheme.surfaceContainerHigh
 
                 onMorphChanged: requestPaint()
                 onFillColorChanged: requestPaint()
