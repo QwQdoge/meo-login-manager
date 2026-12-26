@@ -2,17 +2,15 @@
  * SPDX-FileCopyrightText: 2026 MeoArch contributors
  * SPDX-License-Identifier: LGPL-2.0-or-later
  *
- * Self-contained Caelestia-faithful Material 3 expressive pill password field
- * matching MeoLockScreenPasswordField.qml:
- * - Fast 200ms pill width expansion
- * - Each typed char pops in as a shuffled M3 shape, holds 180ms, then smoothly
- *   morphs into a small circle (scale 2/3)
- * - Submit button smoothly morphs from Circle (arrow icon) to Arrow (90 deg)
+ * Self-contained Android 16 / Material 3 Expressive password pill matching
+ * MeoLockScreenPasswordField.qml using the exact MeoUI MeoMaterialShapes.js
+ * geometry engine (pixel-identical M3E shapes & Circle->Arrow submit morph).
  */
 
 import QtQuick
 import QtQuick.Controls as QQC2
 import org.kde.kirigami as Kirigami
+import "MeoMaterialShapes.js" as MaterialShapes
 
 QQC2.TextField {
     id: field
@@ -34,7 +32,7 @@ QQC2.TextField {
         }
         return shapes;
     }
-    readonly property real charBaseSize: 16
+    readonly property real charBaseSize: 18
     readonly property real emptyFieldWidth: 304
     readonly property real filledFieldWidth: Math.min(480,
                                                       Math.max(360,
@@ -71,7 +69,7 @@ QQC2.TextField {
 
     Behavior on implicitWidth {
         NumberAnimation {
-            duration: 200
+            duration: 180
             easing.type: Easing.BezierSpline
             easing.bezierCurve: meoTheme.easingEmphasizedDecelerate
         }
@@ -79,7 +77,7 @@ QQC2.TextField {
 
     Behavior on submitMorphProgress {
         NumberAnimation {
-            duration: 200
+            duration: 180
             easing.type: Easing.BezierSpline
             easing.bezierCurve: meoTheme.easingEmphasized
         }
@@ -91,42 +89,22 @@ QQC2.TextField {
         }
     }
 
-    // Polar radial sample of an expressive M3 shape at angle theta in [0, 2*pi),
-    // smoothly blended with unit circle (1.0) via morphProgress in [0, 1].
-    function shapeRadiusAt(kind, theta) {
-        function polyR(sides, phase) {
-            const step = (Math.PI * 2) / sides;
-            const a = ((theta - phase) % step + step) % step - step / 2;
-            return Math.min(1.0, Math.cos(Math.PI / sides) / Math.max(0.25, Math.cos(a)));
+    function paintM3Shape(ctx, w, h, fromShape, toShape, progress, fillColor) {
+        ctx.clearRect(0, 0, w, h);
+        const pts = MaterialShapes.interpolateShapes(fromShape, toShape, progress);
+        if (!pts || pts.length === 0) {
+            return;
         }
-        function starR(points, innerRatio, phase) {
-            const wave = 0.5 + 0.5 * Math.cos(points * (theta - phase));
-            return innerRatio + (1.0 - innerRatio) * wave;
+        ctx.fillStyle = fillColor;
+        ctx.beginPath();
+        for (let i = 0; i < pts.length; i++) {
+            const x = pts[i].x * w;
+            const y = pts[i].y * h;
+            if (i === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
         }
-        switch (kind) {
-        case "Triangle": return polyR(3, -Math.PI / 2);
-        case "Diamond": return polyR(4, -Math.PI / 2);
-        case "Pentagon": return polyR(5, -Math.PI / 2);
-        case "ClamShell":
-        case "Gem": return polyR(6, 0);
-        case "Slanted": return 0.78 + 0.22 * Math.cos(2 * (theta - Math.PI / 5));
-        case "Cookie4Sided": return starR(4, 0.68, Math.PI / 4);
-        case "Sunny": return starR(8, 0.72, -Math.PI / 2);
-        case "VerySunny": return starR(10, 0.66, -Math.PI / 2);
-        case "SoftBurst": return starR(6, 0.70, 0);
-        case "Arch":
-        case "SemiCircle": return Math.sin(theta) > 0.25 ? 0.72 : 1.0;
-        case "Fan": return 0.74 + 0.26 * Math.cos(3 * (theta - Math.PI / 6));
-        case "Ghostish": return 0.76 + 0.24 * Math.sin(3 * theta);
-        case "Arrow": {
-            // Expressive rounded arrowhead pointing up (-pi/2)
-            const a = theta + Math.PI / 2;
-            const c = Math.cos(a);
-            if (c > 0) return 0.66 + 0.34 * Math.pow(c, 1.4);
-            return 0.52 + 0.42 * Math.abs(Math.sin(a));
-        }
-        default: return 1.0;
-        }
+        ctx.closePath();
+        ctx.fill();
     }
 
     background: Rectangle {
@@ -139,7 +117,7 @@ QQC2.TextField {
 
         Behavior on border.color {
             ColorAnimation {
-                duration: 150
+                duration: 140
                 easing.type: Easing.BezierSpline
                 easing.bezierCurve: meoTheme.easingStandard
             }
@@ -194,8 +172,8 @@ QQC2.TextField {
         }
     }
 
-    // Caelestia-style expressive character mask:
-    // Each typed char pops in as a shuffled M3 shape, holds 180ms, then morphs smoothly into a small circle.
+    // Android 16 / Material 3 Expressive persistent shape mask:
+    // Each typed char bounces in and morphs from Circle into its exact MeoMaterialShapes M3E shape.
     Item {
         id: expressivePasswordMask
         anchors.left: parent.left
@@ -203,7 +181,7 @@ QQC2.TextField {
         anchors.right: parent.right
         anchors.rightMargin: field.rightPadding
         anchors.verticalCenter: parent.verticalCenter
-        height: Math.max(32, field.charBaseSize * 1.8)
+        height: Math.max(32, field.charBaseSize * 1.6)
         visible: field.hasInput && !field.showPassword
         clip: true
 
@@ -222,81 +200,57 @@ QQC2.TextField {
                 id: charItem
                 required property int index
 
-                implicitWidth: field.charBaseSize
+                implicitWidth: field.charBaseSize * 1.25
                 implicitHeight: maskList.height
                 width: implicitWidth
                 height: implicitHeight
-                property real morphToCircle: 0.0
-                property real shapeScale: 1.0
+                property real morphIn: 0.0
 
                 ListView.onRemove: {
                     initAnim.stop();
                     removeAnim.start();
                 }
 
-                SequentialAnimation {
+                ParallelAnimation {
                     id: initAnim
                     running: true
 
-                    ParallelAnimation {
+                    NumberAnimation {
+                        target: charItem
+                        property: "opacity"
+                        from: 0
+                        to: 1
+                        duration: 110
+                        easing.type: Easing.BezierSpline
+                        easing.bezierCurve: meoTheme.easingStandard
+                    }
+                    SequentialAnimation {
                         NumberAnimation {
                             target: charItem
-                            property: "opacity"
-                            from: 0
-                            to: 1
-                            duration: 130
+                            property: "scale"
+                            from: 0.2
+                            to: 1.12
+                            duration: 140
                             easing.type: Easing.BezierSpline
-                            easing.bezierCurve: meoTheme.easingStandard
+                            easing.bezierCurve: meoTheme.easingEmphasizedDecelerate
                         }
                         NumberAnimation {
                             target: charItem
                             property: "scale"
-                            from: 0
-                            to: 1
-                            duration: 190
-                            easing.type: Easing.BezierSpline
-                            easing.bezierCurve: meoTheme.easingEmphasizedDecelerate
-                        }
-                        NumberAnimation {
-                            target: charItem
-                            property: "implicitWidth"
-                            from: field.charBaseSize
-                            to: field.charBaseSize * 1.3
-                            duration: 140
-                            easing.type: Easing.BezierSpline
-                            easing.bezierCurve: meoTheme.easingStandard
-                        }
-                    }
-
-                    PauseAnimation {
-                        duration: 180
-                    }
-
-                    ParallelAnimation {
-                        NumberAnimation {
-                            target: charItem
-                            property: "morphToCircle"
                             to: 1.0
-                            duration: 200
-                            easing.type: Easing.BezierSpline
-                            easing.bezierCurve: meoTheme.easingEmphasized
-                        }
-                        NumberAnimation {
-                            target: charItem
-                            property: "shapeScale"
-                            to: 2 / 3
-                            duration: 200
-                            easing.type: Easing.BezierSpline
-                            easing.bezierCurve: meoTheme.easingEmphasizedDecelerate
-                        }
-                        NumberAnimation {
-                            target: charItem
-                            property: "implicitWidth"
-                            to: field.charBaseSize
-                            duration: 160
+                            duration: 100
                             easing.type: Easing.BezierSpline
                             easing.bezierCurve: meoTheme.easingStandard
                         }
+                    }
+                    NumberAnimation {
+                        target: charItem
+                        property: "morphIn"
+                        from: 0.0
+                        to: 1.0
+                        duration: 180
+                        easing.type: Easing.BezierSpline
+                        easing.bezierCurve: meoTheme.easingEmphasizedDecelerate
                     }
                 }
 
@@ -313,15 +267,15 @@ QQC2.TextField {
                             target: charItem
                             property: "opacity"
                             to: 0
-                            duration: 120
+                            duration: 110
                             easing.type: Easing.BezierSpline
                             easing.bezierCurve: meoTheme.easingStandard
                         }
                         NumberAnimation {
                             target: charItem
                             property: "scale"
-                            to: 0.5
-                            duration: 120
+                            to: 0.4
+                            duration: 110
                             easing.type: Easing.BezierSpline
                             easing.bezierCurve: meoTheme.easingStandardAccelerate
                         }
@@ -336,46 +290,29 @@ QQC2.TextField {
                 Canvas {
                     id: shapeGlyph
                     anchors.centerIn: parent
-                    width: field.charBaseSize * 1.5
+                    width: field.charBaseSize
                     height: width
-                    scale: charItem.shapeScale
+                    rotation: (charItem.index % 2 === 0 ? -1 : 1) * (charItem.index % 4) * 6
                     antialiasing: true
 
-                    readonly property string shapeKind: field.shapeQueue[charItem.index % field.shapeQueue.length]
+                    readonly property string targetShape: field.shapeQueue[charItem.index % field.shapeQueue.length]
                     readonly property color fillColor: meoTheme.onSurface
-                    readonly property real morph: charItem.morphToCircle
+                    readonly property real morph: charItem.morphIn
 
                     onMorphChanged: requestPaint()
                     onFillColorChanged: requestPaint()
                     Component.onCompleted: requestPaint()
 
                     onPaint: {
-                        const ctx = getContext("2d");
-                        ctx.clearRect(0, 0, width, height);
-                        ctx.fillStyle = fillColor;
-                        const cx = width / 2;
-                        const cy = height / 2;
-                        const baseR = width * 0.44;
-                        const steps = 48;
-                        ctx.beginPath();
-                        for (let i = 0; i <= steps; i++) {
-                            const theta = (i / steps) * Math.PI * 2;
-                            const sr = field.shapeRadiusAt(shapeKind, theta);
-                            const r = baseR * (sr + (1.0 - sr) * morph);
-                            const x = cx + Math.cos(theta) * r;
-                            const y = cy + Math.sin(theta) * r;
-                            if (i === 0) ctx.moveTo(x, y);
-                            else ctx.lineTo(x, y);
-                        }
-                        ctx.closePath();
-                        ctx.fill();
+                        field.paintM3Shape(getContext("2d"), width, height,
+                                           "Circle", targetShape, morph, fillColor);
                     }
                 }
             }
         }
     }
 
-    // Caelestia-style morphing submit button (Circle -> Arrow rotated 90 deg)
+    // Exact MeoMaterialShapes Circle -> Arrow morph submit button (matches lockscreen)
     QQC2.AbstractButton {
         id: submitBtn
         anchors.right: parent.right
@@ -397,7 +334,7 @@ QQC2.TextField {
                 anchors.margins: 4
                 rotation: field.LayoutMirroring.enabled ? -90 : 90
                 scale: field.hasInput
-                       ? (submitBtn.pressed ? 0.60 : submitBtn.hovered ? 0.80 : 0.70)
+                       ? (submitBtn.pressed ? 0.60 : submitBtn.hovered ? 0.82 : 0.72)
                        : 1.0
                 antialiasing: true
 
@@ -412,7 +349,7 @@ QQC2.TextField {
 
                 Behavior on scale {
                     NumberAnimation {
-                        duration: 160
+                        duration: 140
                         easing.type: Easing.BezierSpline
                         easing.bezierCurve: meoTheme.easingEmphasizedDecelerate
                     }
@@ -420,32 +357,15 @@ QQC2.TextField {
 
                 Behavior on fillColor {
                     ColorAnimation {
-                        duration: 150
+                        duration: 140
                         easing.type: Easing.BezierSpline
                         easing.bezierCurve: meoTheme.easingStandard
                     }
                 }
 
                 onPaint: {
-                    const ctx = getContext("2d");
-                    ctx.clearRect(0, 0, width, height);
-                    ctx.fillStyle = fillColor;
-                    const cx = width / 2;
-                    const cy = height / 2;
-                    const baseR = width * 0.48;
-                    const steps = 64;
-                    ctx.beginPath();
-                    for (let i = 0; i <= steps; i++) {
-                        const theta = (i / steps) * Math.PI * 2;
-                        const ar = field.shapeRadiusAt("Arrow", theta);
-                        const r = baseR * (1.0 + (ar - 1.0) * morph);
-                        const x = cx + Math.cos(theta) * r;
-                        const y = cy + Math.sin(theta) * r;
-                        if (i === 0) ctx.moveTo(x, y);
-                        else ctx.lineTo(x, y);
-                    }
-                    ctx.closePath();
-                    ctx.fill();
+                    field.paintM3Shape(getContext("2d"), width, height,
+                                       "Circle", "Arrow", morph, fillColor);
                 }
             }
         }
@@ -462,7 +382,7 @@ QQC2.TextField {
 
                 Behavior on opacity {
                     NumberAnimation {
-                        duration: 150
+                        duration: 140
                         easing.type: Easing.BezierSpline
                         easing.bezierCurve: meoTheme.easingStandard
                     }

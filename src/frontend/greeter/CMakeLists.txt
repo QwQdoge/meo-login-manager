@@ -38,6 +38,7 @@ ecm_target_qml_sources(plasma-login-greeter
     qml/MeoGreeterPasswordField.qml
     qml/MeoGreeterTheme.qml
     qml/MeoGreeterTransition.qml
+    qml/MeoMaterialShapes.js
     qml/Login.qml
     qml/SessionButton.qml
     qml/KeyboardButton.qml
