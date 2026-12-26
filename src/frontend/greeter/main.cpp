@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: LGPL-2.0-or-later
  */
 
+#include <QColor>
 #include <QCommandLineOption>
 #include <QCommandLineParser>
 #include <QFont>
@@ -14,8 +15,10 @@
 #include <QScreen>
 #include <QSurfaceFormat>
 
+#include <KConfigGroup>
 #include <KLocalizedQmlContext>
 #include <KLocalizedString>
+#include <KSharedConfig>
 #include <LayerShellQt/Window>
 #include <PlasmaQuick/PlasmaQuick>
 #include <kworkspace6/sessionmanagement.h>
@@ -29,6 +32,51 @@
 #include "models/usermodel.h"
 #include "plasmaloginsettings.h"
 #include "stateconfig.h"
+
+class DynamicThemeBridge : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(bool available READ available CONSTANT)
+    Q_PROPERTY(QColor primary READ primary CONSTANT)
+    Q_PROPERTY(QColor surface READ surface CONSTANT)
+    Q_PROPERTY(QColor onSurface READ onSurface CONSTANT)
+    Q_PROPERTY(QColor error READ error CONSTANT)
+
+public:
+    explicit DynamicThemeBridge(QObject *parent = nullptr)
+        : QObject(parent)
+    {
+        const auto config = KSharedConfig::openConfig(QStringLiteral("kdeglobals"));
+        const KConfigGroup selection = config->group(QStringLiteral("Colors:Selection"));
+        const KConfigGroup window = config->group(QStringLiteral("Colors:Window"));
+
+        const QColor selBg = selection.readEntry(QStringLiteral("BackgroundNormal"), QColor());
+        const QColor winBg = window.readEntry(QStringLiteral("BackgroundNormal"), QColor());
+        const QColor winFg = window.readEntry(QStringLiteral("ForegroundNormal"), QColor());
+        const QColor negFg = window.readEntry(QStringLiteral("ForegroundNegative"), QColor());
+
+        if (selBg.isValid() && winBg.isValid() && winFg.isValid()) {
+            m_available = true;
+            m_primary = selBg;
+            m_surface = winBg;
+            m_onSurface = winFg;
+            m_error = negFg.isValid() ? negFg : QColor();
+        }
+    }
+
+    bool available() const { return m_available; }
+    QColor primary() const { return m_primary; }
+    QColor surface() const { return m_surface; }
+    QColor onSurface() const { return m_onSurface; }
+    QColor error() const { return m_error; }
+
+private:
+    bool m_available = false;
+    QColor m_primary;
+    QColor m_surface;
+    QColor m_onSurface;
+    QColor m_error;
+};
 
 class LoginGreeter : public QObject
 {
@@ -140,6 +188,7 @@ int main(int argc, char *argv[])
     qmlRegisterSingletonInstance("org.kde.plasma.login", 0, 1, "Settings", &PlasmaLoginSettings::getInstance());
     qmlRegisterSingletonInstance("org.kde.plasma.login", 0, 1, "StateConfig", StateConfig::self());
     qmlRegisterSingletonInstance("org.kde.plasma.login", 0, 1, "BlurScreenBridge", new BlurScreenBridge);
+    qmlRegisterSingletonInstance("org.kde.plasma.login", 0, 1, "DynamicTheme", new DynamicThemeBridge);
     qmlRegisterType<GreeterEventFilter>("org.kde.plasma.login", 0, 1, "GreeterEventFilter");
 
     LoginGreeter greeter;

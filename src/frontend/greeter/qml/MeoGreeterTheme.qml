@@ -5,28 +5,32 @@
 
 import QtQuick
 import QtQuick.Controls
+import org.kde.plasma.login as PlasmaLogin
 
 QtObject {
     id: root
 
-    // Derive Material 3 tonal roles from the active system palette (which
-    // receives the user's Meo dynamic color scheme when kdeglobals is synced
-    // to plasmalogin). If plasmalogin is still using unsynced raw Breeze Light
-    // (#3daee9 / #eff0f1), fall back to a refined dark M3 surface so the login
-    // screen stays cohesive over any wallpaper.
+    // Derive Material 3 tonal roles directly from ~plasmalogin/.config/kdeglobals
+    // via PlasmaLogin.DynamicTheme (independent of QT_QPA_PLATFORMTHEME), falling
+    // back to SystemPalette or a refined dark M3 surface if unsynced.
     property SystemPalette sysPalette: SystemPalette {
         colorGroup: SystemPalette.Active
     }
 
-    readonly property bool isUnsyncedDefaultBreeze:
-        Qt.colorEqual(sysPalette.highlight, "#3daee9")
-        || Qt.colorEqual(sysPalette.highlight, "#308cc6")
-        || Qt.colorEqual(sysPalette.highlight, "#0078d7")
+    readonly property bool hasKdeGlobals: PlasmaLogin.DynamicTheme.available
 
-    readonly property bool darkMode: isUnsyncedDefaultBreeze
-                                     ? true
-                                     : (sysPalette.window.hslLightness < 0.5
-                                        || Application.styleHints.colorScheme === Qt.Dark)
+    readonly property bool isUnsyncedDefaultBreeze:
+        !hasKdeGlobals
+        && (Qt.colorEqual(sysPalette.highlight, "#3daee9")
+            || Qt.colorEqual(sysPalette.highlight, "#308cc6")
+            || Qt.colorEqual(sysPalette.highlight, "#0078d7"))
+
+    readonly property bool darkMode: hasKdeGlobals
+                                     ? PlasmaLogin.DynamicTheme.surface.hslLightness < 0.5
+                                     : (isUnsyncedDefaultBreeze
+                                        ? true
+                                        : (sysPalette.window.hslLightness < 0.5
+                                           || Application.styleHints.colorScheme === Qt.Dark))
 
     function blend(baseColor, overlayColor, amount) {
         return Qt.rgba(
@@ -37,15 +41,21 @@ QtObject {
         );
     }
 
-    readonly property color accentSource: (!isUnsyncedDefaultBreeze && sysPalette.highlight.a > 0)
-                                          ? sysPalette.highlight
-                                          : (darkMode ? "#CFBDFE" : "#65558F")
-    readonly property color surfaceSource: (!isUnsyncedDefaultBreeze && sysPalette.window.a > 0)
-                                           ? sysPalette.window
-                                           : (darkMode ? "#1A1820" : "#FAF6FF")
-    readonly property color textSource: (!isUnsyncedDefaultBreeze && sysPalette.windowText.a > 0)
-                                        ? sysPalette.windowText
-                                        : (darkMode ? "#EDE7F3" : "#1D1B20")
+    readonly property color accentSource: hasKdeGlobals
+                                          ? PlasmaLogin.DynamicTheme.primary
+                                          : ((!isUnsyncedDefaultBreeze && sysPalette.highlight.a > 0)
+                                             ? sysPalette.highlight
+                                             : (darkMode ? "#CFBDFE" : "#65558F"))
+    readonly property color surfaceSource: hasKdeGlobals
+                                           ? PlasmaLogin.DynamicTheme.surface
+                                           : ((!isUnsyncedDefaultBreeze && sysPalette.window.a > 0)
+                                              ? sysPalette.window
+                                              : (darkMode ? "#1A1820" : "#FAF6FF"))
+    readonly property color textSource: hasKdeGlobals
+                                        ? PlasmaLogin.DynamicTheme.onSurface
+                                        : ((!isUnsyncedDefaultBreeze && sysPalette.windowText.a > 0)
+                                           ? sysPalette.windowText
+                                           : (darkMode ? "#EDE7F3" : "#1D1B20"))
 
     readonly property string brandFont: "Comfortaa"
     readonly property string plainFont: "Roboto"
