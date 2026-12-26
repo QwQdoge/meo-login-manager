@@ -45,6 +45,7 @@ Item {
         anchors.margins: 3
         radius: width / 2
         visible: false
+        layer.enabled: true
     }
 
     Item {
